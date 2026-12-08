@@ -22,7 +22,14 @@ compose file publishes the ports on `127.0.0.1` only.
 
 ## Quick start
 
-Build the image and start it with the example seed file:
+Run the published image (amd64 and arm64):
+
+```bash
+docker run -d --name hayloft -v hayloft-data:/app/data -p 127.0.0.1:9000:9000 -p 127.0.0.1:9001:9001 \
+    ghcr.io/tommasv/hayloft:0.1
+```
+
+Or clone the repository, build the image yourself and start it with the example seed file:
 
 ```bash
 git clone https://github.com/Tommasv/hayloft.git
@@ -32,6 +39,9 @@ docker compose up -d --build
 
 - S3 API: `http://localhost:9000`, access key `hayloft`, secret key `hayloft-secret`, any region
 - Console: `http://localhost:9001`
+
+The compose file mounts the example seed file with the buckets `uploads` and `public`; the plain `docker run`
+starts without buckets (create one with `aws s3 mb s3://uploads` or in the console).
 
 ```bash
 export AWS_ACCESS_KEY_ID=hayloft AWS_SECRET_ACCESS_KEY=hayloft-secret AWS_REGION=us-east-1
@@ -231,7 +241,7 @@ The compose file also reads `HAYLOFT_S3_PORT`, `HAYLOFT_CONSOLE_PORT`, `HAYLOFT_
 
 | What | Supported | Tested |
 |---|---|---|
-| Docker image | `linux/arm64` and `linux/amd64`, built from `node:24-slim` | arm64 built and run: 33 MiB of memory idle, under 90 MiB during a 20 MiB multipart upload; amd64 is built with the first release |
+| Docker image | `linux/amd64` and `linux/arm64`, built from `node:24-slim` | Both pulled from the registry and passed the end-to-end runs with all clients below (amd64 under emulation); arm64 natively uses 33 MiB of memory idle |
 | Without Docker | Node.js 24 or newer | Node.js 24 on Linux |
 | AWS SDK for JavaScript v3 | `@aws-sdk/client-s3`, `lib-storage` and `s3-request-presigner` 3.x | 25 HTTP tests and an end-to-end run against the image: buckets, objects, Unicode keys, ranges, conditionals, copy, checksums, aws-chunked uploads, ACLs, paging, multipart, presigned GET and PUT, virtual host, wrong keys |
 | AWS CLI | 2.27 | `s3 cp`, `ls`, `sync`, `rm --recursive`, `mb`, `rb --force`, `presign`, 20 MiB multipart, `s3api head-object`, `get-object --range`, `copy-object`, `list-objects-v2` paging, wrong secret |

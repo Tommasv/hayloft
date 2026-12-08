@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0
 
 - First version: an S3-compatible API for local development (buckets, objects, listings v1 and v2, multipart
   uploads, copy, batch delete, ranges, conditional requests, canned ACLs, checksums, SigV4 with presigned URLs and
