@@ -1,0 +1,10 @@
+keys:
+    -   accessKey: e2e-access
+        secretKey: e2e-secret-key
+
+buckets:
+    -   name: e2e-bucket
+    -   name: e2e-public
+        public: true
+    -   name: cli-bucket
+    -   name: php-bucket

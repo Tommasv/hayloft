@@ -1,0 +1,143 @@
+name: hayloft
+
+services:
+    hayloft:
+        build:
+            context: .
+            target: runtime
+        image: hayloft:local
+        environment:
+            HAYLOFT_PUBLISHED_S3_PORT: ${HAYLOFT_S3_PORT:-9000}
+            HAYLOFT_CONSOLE_AUTH: ${HAYLOFT_CONSOLE_AUTH:-}
+        volumes:
+            - hayloft-data:/app/data
+            - ${HAYLOFT_SEED_FILE:-./seed.example.yaml}:/seed.yaml:ro
+        ports:
+            - '${HAYLOFT_PUBLISH_ADDRESS:-127.0.0.1}:${HAYLOFT_S3_PORT:-9000}:9000'
+            - '${HAYLOFT_PUBLISH_ADDRESS:-127.0.0.1}:${HAYLOFT_CONSOLE_PORT:-9001}:9001'
+        mem_limit: 256m
+        restart: unless-stopped
+
+    dev:
+        profiles: [dev]
+        build:
+            context: .
+            target: dev
+        working_dir: /app
+        volumes:
+            - .:/app
+            - /app/node_modules
+        command: ['npm', 'run', 'check']
+        mem_limit: 1536m
+        ports:
+            - '127.0.0.1:${HAYLOFT_UI_DEV_PORT:-5173}:5173'
+
+    sut:
+        profiles: [test]
+        build:
+            context: .
+            target: runtime
+        image: hayloft:local
+        environment:
+            HAYLOFT_PUBLIC_URL: http://sut:9000
+            HAYLOFT_DOMAINS: sut,localhost
+        volumes:
+            - ./test/e2e/seed.yaml:/seed.yaml:ro
+        tmpfs:
+            - /app/data:uid=1000,gid=1000
+        mem_limit: 256m
+        networks:
+            sandbox:
+                aliases:
+                    - e2e-bucket.sut
+
+    e2e:
+        profiles: [test]
+        build:
+            context: .
+            target: dev
+        working_dir: /app
+        environment:
+            HAYLOFT_ENDPOINT: http://sut:9000
+            HAYLOFT_CONSOLE: http://sut:9001
+        command: ['npm', 'run', 'test:e2e']
+        mem_limit: 1g
+        networks:
+            - sandbox
+        depends_on:
+            sut:
+                condition: service_healthy
+
+    e2e-cli:
+        profiles: [test]
+        image: amazon/aws-cli:2.27.50
+        entrypoint: ['bash', '/tests/aws-cli.sh']
+        environment:
+            AWS_ACCESS_KEY_ID: e2e-access
+            AWS_SECRET_ACCESS_KEY: e2e-secret-key
+            AWS_DEFAULT_REGION: us-east-1
+            AWS_ENDPOINT_URL: http://sut:9000
+            HAYLOFT_CONSOLE: http://sut:9001
+        volumes:
+            - ./test/cli:/tests:ro
+        mem_limit: 512m
+        networks:
+            - sandbox
+        depends_on:
+            sut:
+                condition: service_healthy
+
+    e2e-php:
+        profiles: [test]
+        build:
+            context: test/php
+        working_dir: /app
+        environment:
+            HAYLOFT_ENDPOINT: http://sut:9000
+        volumes:
+            - ./test/php/tests:/app/tests:ro
+        command: ['php', '-d', 'memory_limit=256M', 'tests/run.php']
+        mem_limit: 512m
+        networks:
+            - sandbox
+        depends_on:
+            sut:
+                condition: service_healthy
+
+    demo:
+        profiles: [screenshots]
+        image: hayloft:local
+        environment:
+            HAYLOFT_PUBLIC_URL: http://localhost:9000
+        volumes:
+            - ./test/ui/seed.yaml:/seed.yaml:ro
+        tmpfs:
+            - /app/data:uid=1000,gid=1000
+        mem_limit: 256m
+        networks:
+            - sandbox
+
+    screenshots:
+        profiles: [screenshots]
+        build:
+            context: test/ui
+        environment:
+            HAYLOFT_CONSOLE: http://demo:9001
+            HAYLOFT_ENDPOINT: http://demo:9000
+            SCREENSHOT_ONLY: ${SCREENSHOT_ONLY:-}
+        volumes:
+            - ${SCREENSHOT_DIR:-./screenshots}:/out
+        ipc: host
+        mem_limit: 1536m
+        networks:
+            - sandbox
+        depends_on:
+            demo:
+                condition: service_healthy
+
+networks:
+    sandbox:
+        internal: true
+
+volumes:
+    hayloft-data:

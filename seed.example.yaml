@@ -1,0 +1,8 @@
+keys:
+    -   accessKey: hayloft
+        secretKey: hayloft-secret
+
+buckets:
+    -   name: uploads
+    -   name: public
+        public: true

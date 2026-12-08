@@ -1,0 +1,61 @@
+{
+    "name": "hayloft",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "license": "MIT",
+    "description": "A small S3-compatible object storage for local development, with a proper web browser and a live request log.",
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/Tommasv/hayloft.git"
+    },
+    "engines": {
+        "node": ">=24"
+    },
+    "bin": {
+        "hayloft": "dist/server/cli/main.js"
+    },
+    "dependencies": {
+        "@fastify/static": "^11.0.0",
+        "better-sqlite3": "^13.2.0",
+        "fast-xml-parser": "^5.12.1",
+        "fastify": "^5.12.8",
+        "yaml": "^2.9.1"
+    },
+    "devDependencies": {
+        "@aws-sdk/client-s3": "^3.1186.0",
+        "@aws-sdk/lib-storage": "^3.1186.0",
+        "@aws-sdk/s3-request-presigner": "^3.1186.0",
+        "@eslint/js": "^10.0.1",
+        "@fontsource-variable/inter": "^5.3.0",
+        "@stylistic/eslint-plugin": "^6.0.1",
+        "@types/better-sqlite3": "^9.6.0",
+        "@types/node": "^24.19.4",
+        "@vitejs/plugin-vue": "^6.0.11",
+        "eslint": "^10.16.0",
+        "eslint-plugin-vue": "^10.13.0",
+        "lucide-vue-next": "^1.0.0",
+        "tsx": "^4.23.15",
+        "typescript": "^6.0.3",
+        "typescript-eslint": "^8.74.0",
+        "vite": "^8.4.0",
+        "vitest": "^5.1.2",
+        "vue": "^3.5.46",
+        "vue-router": "^5.6.0",
+        "vue-tsc": "^3.3.14"
+    },
+    "scripts": {
+        "dev": "tsx watch src/main.ts",
+        "dev:ui": "vite",
+        "build": "npm run build:server && npm run build:ui",
+        "build:server": "tsc -p tsconfig.json",
+        "build:ui": "vite build",
+        "start": "node dist/server/main.js",
+        "cli": "tsx src/cli/main.ts",
+        "lint": "eslint .",
+        "typecheck": "tsc -p tsconfig.test.json && vue-tsc -p ui/tsconfig.json",
+        "test": "vitest run",
+        "test:e2e": "vitest run --config vitest.e2e.config.ts",
+        "check": "npm run lint && npm run typecheck && npm test && npm run build"
+    }
+}

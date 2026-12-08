@@ -1,0 +1,24 @@
+.DS_Store
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+/data/
+.env
+
+# Local notes and agent tooling
+/AGENTS.md
+/CLAUDE.md
+/CONTEXT.md
+/docs/design.md
+/docs/local-*.md
+/.agents/
+/.claude/
+/.codex/
+/.cursor/
+/.idea
+/.vscode
+/graphify-out/
+/.playwright-mcp/
+
+screenshots/

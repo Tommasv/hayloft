@@ -1,0 +1,10 @@
+keys:
+    -   accessKey: hayloft
+        secretKey: hayloft-secret
+
+buckets:
+    -   name: media
+    -   name: avatars
+        public: true
+    -   name: uploads
+    -   name: empty-bucket

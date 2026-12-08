@@ -1,0 +1,8 @@
+node_modules
+dist
+data
+.git
+docs
+*.md
+test/php/vendor
+screenshots
