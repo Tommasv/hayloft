@@ -173,6 +173,7 @@ export default tseslint.config(
                 DataTransfer: 'readonly',
                 DragEvent: 'readonly',
                 File: 'readonly',
+                fetch: 'readonly',
             },
         },
     },

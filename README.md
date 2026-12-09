@@ -1,35 +1,57 @@
 # Hayloft
 
-A small S3-compatible object storage for local development, with a web console that shows what your application
-stores and what it asked for.
+S3-compatible object storage for local development and tests: a small Docker container in place of a cloud bucket,
+MinIO or LocalStack, with a web console that shows what your application stored and every request it sent.
 
-Hayloft runs in Docker and answers the S3 API the way the official SDKs expect: SigV4 signatures, path-style and
-virtual-host addressing, multipart uploads, presigned URLs, checksums and S3 error codes. Point your application at
-it, use a local key, and you can develop and test uploads, downloads and listings without a cloud account. Besides
-the API it adds what a development store needs and MinIO's community edition no longer has:
-
-- **Browser**: buckets and folders, previews of images, video, audio, PDF and text, search, drag-and-drop upload of
-  files and folders, delete with confirmation, object detail with metadata, ready-made URLs and presigned links.
-- **Request log**: every S3 request from your application, live, with operation, key, status, size, duration, the
-  key that signed it and its headers. When a signature does not match, the detail shows the canonical request
-  Hayloft expected, the usual way to find what the client did differently.
-- **One-click reset**: empty a bucket, or return everything to the seed file.
-- **Seed file**: buckets and access keys from a YAML file on every start.
-
-Hayloft is meant for development and test environments, not for production data. It keeps one copy of each object
-on a local disk, has no replication, no versioning and no IAM. Locally it runs without a console password and the
-compose file publishes the ports on `127.0.0.1` only.
-
-## Quick start
-
-Run the published image (amd64 and arm64):
+<picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/browser-dark.png">
+    <img alt="The Hayloft file browser: product photos in a bucket, with a preview and the details of the selected image" src="docs/images/browser-light.png">
+</picture>
 
 ```bash
 docker run -d --name hayloft -v hayloft-data:/app/data -p 127.0.0.1:9000:9000 -p 127.0.0.1:9001:9001 \
     ghcr.io/tommasv/hayloft:0.1
 ```
 
-Or clone the repository, build the image yourself and start it with the example seed file:
+S3 API on `http://localhost:9000` (access key `hayloft`, secret key `hayloft-secret`, any region), console on
+`http://localhost:9001`. Hayloft is for development and tests, not for production data.
+
+- [Quick start](#quick-start)
+- [What you get](#what-you-get)
+- [Connecting your application](#connecting-your-application)
+- [How it compares](#how-it-compares)
+- [Project status](#project-status)
+- [Development](#development)
+- Reference: [configuration](docs/configuration.md), [compatibility](docs/compatibility.md),
+  [changelog](CHANGELOG.md)
+
+## Quick start
+
+The image is published for `linux/amd64` and `linux/arm64`. The command above starts Hayloft without buckets; create
+one in the console or with any S3 client. With the [AWS CLI](https://aws.amazon.com/cli/):
+
+```bash
+export AWS_ACCESS_KEY_ID=hayloft AWS_SECRET_ACCESS_KEY=hayloft-secret AWS_REGION=us-east-1
+export AWS_ENDPOINT_URL=http://localhost:9000
+
+aws s3 mb s3://uploads
+aws s3 cp photo.jpg s3://uploads/photos/photo.jpg
+aws s3 ls s3://uploads --recursive
+aws s3 presign s3://uploads/photos/photo.jpg --expires-in 600
+```
+
+Data lives in the `hayloft-data` volume: object contents as files, metadata and the request log in one SQLite
+database. To create buckets and keys on every start, mount a [seed file](docs/configuration.md#seed-file). To remove
+everything again:
+
+```bash
+docker rm -f hayloft && docker volume rm hayloft-data
+```
+
+### With Docker Compose
+
+The repository contains a compose file that builds the image and mounts an example seed file with the buckets
+`uploads` and `public`:
 
 ```bash
 git clone https://github.com/Tommasv/hayloft.git
@@ -37,91 +59,47 @@ cd hayloft
 docker compose up -d --build
 ```
 
-- S3 API: `http://localhost:9000`, access key `hayloft`, secret key `hayloft-secret`, any region
-- Console: `http://localhost:9001`
+## What you get
 
-The compose file mounts the example seed file with the buckets `uploads` and `public`; the plain `docker run`
-starts without buckets (create one with `aws s3 mb s3://uploads` or in the console).
+**Browser.** Buckets and folders, previews of images, video, audio, PDF and text, search, drag-and-drop upload of
+files and folders, delete with confirmation, and an object detail with metadata, ready-made URLs and presigned links.
 
-```bash
-export AWS_ACCESS_KEY_ID=hayloft AWS_SECRET_ACCESS_KEY=hayloft-secret AWS_REGION=us-east-1
-export AWS_ENDPOINT_URL=http://localhost:9000
+<picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/object-detail-dark.png">
+    <img alt="Object detail: size, type, ETag, access, URLs, presigned URL form and user metadata of a JSON export" src="docs/images/object-detail-light.png">
+</picture>
 
-aws s3 cp photo.jpg s3://uploads/photos/photo.jpg
-aws s3 ls s3://uploads --recursive
-aws s3 presign s3://uploads/photos/photo.jpg --expires-in 600
-```
+**Request log.** Every S3 request from your application, live, with operation, key, status, size, duration, the
+key that signed it and its headers. Your tests can read the same log over a [JSON API](docs/configuration.md#request-log-api).
 
-Data lives in the `hayloft-data` volume (`/app/data` in the container): object contents as files, metadata and the
-request log in one SQLite database.
+<picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/upload-to-requests-dark.gif">
+    <img alt="An application uploads an invoice PDF; the PutObject request appears at the top of the request log at once and its detail opens" src="docs/images/upload-to-requests-light.gif">
+</picture>
 
-## Features
+<picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/requests-dark.png">
+    <img alt="The request log: uploads, multipart parts, listings, a NoSuchKey and a SignatureDoesNotMatch error" src="docs/images/requests-light.png">
+</picture>
 
-- **Buckets**: create, delete, head, list, location, public read access per bucket.
-- **Objects**: put, get, head, delete, batch delete, copy (with `COPY` or `REPLACE` metadata), ranged reads,
-  `partNumber` reads, conditional reads and writes (`If-Match`, `If-None-Match`, `If-Modified-Since`,
-  `If-Unmodified-Since`), user metadata, `Cache-Control`, `Content-Disposition`, `Content-Encoding`,
-  `Content-Language`, `Expires`, `response-*` overrides, canned ACLs `private` and `public-read`.
-- **Listings**: ListObjectsV2 and ListObjects (v1) with `prefix`, `delimiter`, `max-keys`, continuation tokens,
-  `start-after`, `marker` and `encoding-type=url`.
-- **Multipart uploads**: create, upload part, complete, abort, list parts, list uploads; ETags in the S3 format
-  (`"…-N"`), 5 MiB minimum part size.
-- **Signatures**: AWS Signature Version 4 in the `Authorization` header and in presigned URLs (up to 7 days),
-  streaming uploads (`STREAMING-AWS4-HMAC-SHA256-PAYLOAD`, `STREAMING-UNSIGNED-PAYLOAD-TRAILER`) with chunk
-  signatures, `x-amz-content-sha256` and `Content-MD5` verified, 15-minute clock skew.
-- **Checksums**: CRC32, CRC32C, CRC64NVME, SHA-1 and SHA-256 from headers or trailers are verified, stored and
-  returned in checksum mode, so SDKs with default integrity protection work unchanged.
-- **Addressing**: path style (`http://localhost:9000/bucket/key`) and virtual host
-  (`http://bucket.localhost:9000/key`, hostnames from `HAYLOFT_DOMAINS`).
-- **CORS**: browsers can upload with presigned URLs straight from your front end; `HAYLOFT_CORS_ORIGINS` limits the
-  allowed origins.
-- **Console**: browser, request log and Connect page with endpoint, keys and ready-made snippets for `.env`, the
-  AWS CLI, the JavaScript and PHP SDKs, Flysystem and Docker Compose; works on desktop, tablet and phone in light and
-  dark mode.
+**Signature errors you can read.** When a signature does not match, the request detail shows the canonical request
+Hayloft expected, the usual way to find what the client did differently: another host, path encoding or header value.
 
-### Seed file
+<picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/signature-error-dark.png">
+    <img alt="Detail of a PutObject rejected with SignatureDoesNotMatch, with the canonical request Hayloft expected" src="docs/images/signature-error-light.png">
+</picture>
 
-Mount a YAML file as `/seed.yaml`. It is applied on every start and on **Reset all**, and is idempotent: buckets and
-keys are matched by name, existing objects stay.
+**And also**
 
-```yaml
-keys:
-    -   accessKey: hayloft
-        secretKey: hayloft-secret
-
-buckets:
-    -   name: uploads
-    -   name: public
-        public: true          # anyone can read objects without a key
-```
-
-Without a seed file and without `HAYLOFT_ACCESS_KEY`, Hayloft creates the key `hayloft` / `hayloft-secret` so that
-a fresh container is usable at once.
-
-### Request log
-
-The **Requests** page lists the newest 5000 S3 requests live. Filter by bucket, operation and status; pause the
-stream while you read. Signatures and secrets are masked. Your tests can read the same data:
-
-```bash
-curl "http://localhost:9001/api/requests?bucket=uploads&operation=PutObject"
-curl "http://localhost:9001/api/requests?status=error"
-curl -X DELETE http://localhost:9001/api/requests
-```
-
-Filters: `bucket`, `operation`, `method`, `status` (`200`, `4xx`, `5xx` or `error`), `key`, `before`, `limit`.
-
-### Command line
-
-The image contains the `hayloft` command:
-
-```bash
-docker compose exec hayloft hayloft bucket:create avatars --public
-docker compose exec hayloft hayloft bucket:empty uploads
-docker compose exec hayloft hayloft key:create my-app my-app-secret
-docker compose exec hayloft hayloft requests --limit 50
-docker compose exec hayloft hayloft --help
-```
+- The S3 API the official SDKs expect: SigV4 and presigned URLs, path-style and virtual-host addressing, multipart
+  uploads, checksums, conditional requests and S3 error codes. Details and the parts of S3 that are left out are in
+  [compatibility](docs/compatibility.md).
+- One-click reset: empty a bucket, or return everything to the seed file.
+- A Connect page with the endpoint, keys and snippets for `.env`, the AWS CLI, the JavaScript and PHP SDKs,
+  Flysystem and Docker Compose.
+- A `hayloft` [command](docs/configuration.md#command-line) in the image for buckets, keys and the request log.
+- The console works on desktop, tablet and phone, in light and dark mode.
 
 ## Connecting your application
 
@@ -164,7 +142,7 @@ $filesystem = new League\Flysystem\Filesystem(
 );
 ```
 
-**Laravel**
+**Laravel** (with `league/flysystem-aws-s3-v3` installed)
 
 ```dotenv
 FILESYSTEM_DISK=s3
@@ -187,85 +165,58 @@ compose files it is enough to swap the image and the command. The `mc` client is
 CLI or the `hayloft` command. Existing MinIO data directories cannot be read: copy the objects with
 `aws s3 sync` from a running MinIO.
 
-## Ports
+## How it compares
 
-| Port | What |
-|---|---|
-| 9000 | S3 API |
-| 9001 | Console and its JSON API (`/api/…`) |
+Hayloft does one job: an S3 endpoint on your machine that shows what your application does with it. The other
+projects are object stores for real data (MinIO, SeaweedFS, Garage) or an emulator of many AWS services
+(LocalStack). Every statement about them links to its source; all were checked on 2026-12-09.
 
-## Configuration
+| | Hayloft | MinIO (community) | SeaweedFS | Garage | LocalStack |
+|---|---|---|---|---|---|
+| Built for | Development and tests | High-performance object storage for AI and analytics workloads [M1] | Distributed storage for billions of files [S1] | Self-hosted, small to medium, geo-distributed [G1] | Developing and testing AWS applications locally [L1] |
+| Status | Active personal project | Repository archived on 2026-04-25, "no longer maintained", source only, no binaries; the vendor points to AIStor [M1] | Active [S1] | Active, v2.6.0 [G2] | Repository archived on 2026-03-23; the image needs an account and auth token [L1] [L2] |
+| License | MIT | AGPLv3 [M1] | Apache 2.0 [S1] | AGPLv3 [G1] | Free Hobby plan for non-commercial use, paid plans [L3] |
+| First start | One `docker run`, key ready | Build from source or build the image yourself [M1] | `weed mini`, one command [S2] | `garage server --single-node --default-bucket` (since v2.3.0) [G2] | Container with an auth token [L2] |
+| Web console with a file browser | Yes | Embedded object browser [M1]; the console was marked deprecated in May 2025 [M2] | Filer UI and Admin UI ("still work in progress") [S2] [S3] | Admin web UI since v2.6.0 [G2] | Resource Browser on app.localstack.cloud [L4] |
+| Log of S3 requests | Live in the console and over a JSON API, with the expected canonical request on signature errors | `mc admin trace` on the command line [M3]; `mc` archived 2026-07-14 [M4] | Audit log to Fluentd, no UI [S4] | Debug logging (`RUST_LOG`) [G2] | App Inspector; Hobby keeps 10 operations, paid plans 1,000 [L3] |
+| Versioning, object lock | No | Yes [M5] [M6] | Yes [S5] | No [G3] | Versioning yes [L5] |
+| IAM, bucket policies | No, a key can do everything | Users and policies [M7] | Yes [S5] | No bucket policies, per-key bucket permissions [G3] [G2] | Not checked |
+| More than one node | No | Yes, distributed mode [M8] | Yes [S1] | Yes [G1] | Not applicable |
+| Data kept after a restart | Yes, in a volume | Yes | Yes | Yes | Not by default; persistence is in paid plans [L6] [L3] |
 
-All settings are environment variables. Invalid values stop the start with a message.
+Pick Hayloft when you want an S3 endpoint for development and tests and need to see what your application sends.
+Pick one of the others when you store data that matters, need versioning, object lock, IAM or several nodes, or
+emulate other AWS services as well.
 
-| Variable | Default | Meaning |
-|---|---|---|
-| `HAYLOFT_DATA_DIR` | `/app/data` in the image, `./data` without Docker | Object files and the database |
-| `HAYLOFT_DATABASE` | `$HAYLOFT_DATA_DIR/hayloft.sqlite` | SQLite database file |
-| `HAYLOFT_SEED_FILE` | `/seed.yaml` in the image, `./seed.yaml` without Docker | Seed file, skipped when missing |
-| `HAYLOFT_ACCESS_KEY`, `HAYLOFT_SECRET_KEY` | — | One more access key from the environment (MinIO names are read too) |
-| `HAYLOFT_S3_PORT` | `9000` | S3 API port |
-| `HAYLOFT_CONSOLE_PORT` | `9001` | Console port |
-| `HAYLOFT_LISTEN_HOST` | `0.0.0.0` in the image, `127.0.0.1` without Docker | Listen address |
-| `HAYLOFT_PUBLIC_URL` | `http://localhost:9000` | S3 address shown in the console and used for presigned links |
-| `HAYLOFT_PUBLISHED_S3_PORT` | `HAYLOFT_S3_PORT` | Port in the default public URL when Docker publishes another one |
-| `HAYLOFT_DOMAINS` | `localhost` | Comma-separated base hostnames for virtual-host addressing |
-| `HAYLOFT_REGION` | `us-east-1` | Region reported by `GetBucketLocation` and used for console presigned links |
-| `HAYLOFT_CORS_ORIGINS` | `*` | Comma-separated origins allowed to call the S3 API from a browser |
-| `HAYLOFT_MAX_OBJECT_SIZE` | `5368709120` (5 GiB) | Largest single upload and largest part, in bytes |
-| `HAYLOFT_CONSOLE_AUTH` | — | `user:password` for HTTP Basic auth on the console |
+Sources:
+[M1] [minio/minio README](https://github.com/minio/minio),
+[M2] [MinIO RELEASE.2025-05-24T17-08-30Z](https://github.com/minio/minio/releases/tag/RELEASE.2025-05-24T17-08-30Z),
+[M3] [MinIO debugging guide](https://github.com/minio/minio/blob/master/docs/debugging/README.md),
+[M4] [minio/mc](https://github.com/minio/mc),
+[M5] [MinIO versioning guide](https://github.com/minio/minio/blob/master/docs/bucket/versioning/README.md),
+[M6] [MinIO object lock guide](https://github.com/minio/minio/blob/master/docs/bucket/retention/README.md),
+[M7] [MinIO multi-user guide](https://github.com/minio/minio/blob/master/docs/multi-user/README.md),
+[M8] [Distributed MinIO](https://github.com/minio/minio/blob/master/docs/distributed/README.md);
+[S1] [seaweedfs/seaweedfs](https://github.com/seaweedfs/seaweedfs),
+[S2] [Quick start with weed mini](https://github.com/seaweedfs/seaweedfs/wiki/Quick-Start-with-weed-mini),
+[S3] [Admin UI](https://github.com/seaweedfs/seaweedfs/wiki/Admin-UI),
+[S4] [S3 API audit log](https://github.com/seaweedfs/seaweedfs/wiki/S3-API-Audit-log),
+[S5] [Amazon S3 API](https://github.com/seaweedfs/seaweedfs/wiki/Amazon-S3-API);
+[G1] [Garage repository](https://github.com/deuxfleurs-org/garage),
+[G2] [Garage quick start](https://garagehq.deuxfleurs.fr/documentation/quick-start/),
+[G3] [Garage S3 compatibility](https://garagehq.deuxfleurs.fr/documentation/reference-manual/s3-compatibility/);
+[L1] [localstack/localstack](https://github.com/localstack/localstack),
+[L2] [LocalStack auth token](https://docs.localstack.cloud/getting-started/auth-token/),
+[L3] [LocalStack pricing](https://www.localstack.cloud/pricing),
+[L4] [LocalStack Resource Browser](https://docs.localstack.cloud/aws/connecting/console/resource-browser/),
+[L5] [LocalStack S3](https://docs.localstack.cloud/aws/services/s3/),
+[L6] [LocalStack persistence](https://docs.localstack.cloud/aws/developer-tools/snapshots/persistence/).
 
-The compose file also reads `HAYLOFT_S3_PORT`, `HAYLOFT_CONSOLE_PORT`, `HAYLOFT_PUBLISH_ADDRESS` (`127.0.0.1`) and
-`HAYLOFT_SEED_FILE` from `.env` to change the published ports and the mounted seed file.
+## Project status
 
-## Security
-
-- The compose file publishes the ports on `127.0.0.1` only, and without Docker Hayloft listens on `127.0.0.1` only.
-  Expose it to a network only behind HTTPS and with `HAYLOFT_CONSOLE_AUTH`.
-- The S3 API always checks signatures. Anonymous reads (`GET`, `HEAD`) work only for public buckets and for objects
-  with the `public-read` ACL; anonymous writes are refused.
-- `HAYLOFT_CONSOLE_AUTH` protects the console and its API with HTTP Basic auth compared in constant time;
-  `/api/health` stays open. The console API shows secret keys, so do not expose it without a password.
-- The console API refuses writes from other origins (protection against CSRF): a request with `Sec-Fetch-Site` other
-  than `same-origin` or `none`, or with an `Origin` that matches neither `Host` nor `X-Forwarded-Host`, gets 403.
-  `curl` and test suites without an `Origin` are not affected.
-- Files opened from the console are served with `X-Content-Type-Options: nosniff` and
-  `Content-Security-Policy: sandbox` (PDFs without the sandbox, which would stop the browser's PDF viewer), so an
-  uploaded HTML file cannot run scripts in the console.
-- Signatures and secrets are masked in the request log.
-- The image runs Hayloft as the unprivileged `node` user (uid 1000) and makes no outgoing connections.
-
-## Compatibility
-
-### Supported versions
-
-| What | Supported | Tested |
-|---|---|---|
-| Docker image | `linux/amd64` and `linux/arm64`, built from `node:24-slim` | Both pulled from the registry and passed the end-to-end runs with all clients below (amd64 under emulation); arm64 natively uses 33 MiB of memory idle |
-| Without Docker | Node.js 24 or newer | Node.js 24 on Linux |
-| AWS SDK for JavaScript v3 | `@aws-sdk/client-s3`, `lib-storage` and `s3-request-presigner` 3.x | 25 HTTP tests and an end-to-end run against the image: buckets, objects, Unicode keys, ranges, conditionals, copy, checksums, aws-chunked uploads, ACLs, paging, multipart, presigned GET and PUT, virtual host, wrong keys |
-| AWS CLI | 2.27 | `s3 cp`, `ls`, `sync`, `rm --recursive`, `mb`, `rb --force`, `presign`, 20 MiB multipart, `s3api head-object`, `get-object --range`, `copy-object`, `list-objects-v2` paging, wrong secret |
-| AWS SDK for PHP | 3.x on PHP 8.4 | `putObject`, `getObject`, metadata, `doesObjectExistV2`, `MultipartUploader`, presigned URLs, `NoSuchKey` |
-| Flysystem | `league/flysystem-aws-s3-v3` 3.x | write, read, streams, `fileExists`, `fileSize`, `mimeType`, visibility, public and temporary URLs, copy, move, directories, deep and shallow listing, delete |
-| Console | Current desktop and mobile browsers | Chromium at phone, tablet and desktop widths in light and dark mode |
-
-### Not supported
-
-Hayloft covers what applications and their SDKs use in development. These parts of S3 are left out:
-
-- Versioning, object lock, retention and legal hold.
-- IAM, bucket policies, STS and temporary credentials; access is all or nothing per key, plus public read.
-- Encryption at rest: `x-amz-server-side-encryption` and SSE-C headers are accepted and ignored, objects are stored
-  as plain files.
-- Requests for a specific object version (`versionId`) are refused with `NotImplemented`.
-- Object and bucket tagging (`GetObjectTagging` returns an empty set, writes are refused), lifecycle, replication,
-  website hosting, inventory, analytics, notifications and logging configuration (reads answer that no
-  configuration exists, writes are refused with `NotImplemented`).
-- `UploadPartCopy`, `SelectObjectContent`, `RestoreObject`, `GetObjectAttributes` and browser POST uploads with a
-  policy document.
-- Signature Version 2 and SigV4a (multi-region signatures).
-- Storage classes other than `STANDARD`; the header is accepted and stored, nothing else changes.
-- Existing MinIO data directories, the `mc` admin API and the MinIO console API.
+Hayloft is a personal project. I mostly fix what I use myself; bug reports and pull requests are welcome in
+[issues](https://github.com/Tommasv/hayloft/issues). It is written with the help of AI and covered by tests against
+real clients: the AWS SDK for JavaScript, the AWS CLI, the AWS SDK for PHP and Flysystem.
 
 ## Development
 
@@ -284,10 +235,15 @@ docker compose --profile test down
 
 # screenshots of every console screen at phone, tablet and desktop width in light and dark mode,
 # with a report of overflowing or cut-off content
+docker compose build hayloft
 docker compose --profile screenshots run --rm screenshots
+docker compose --profile screenshots down
+
+# the images in this README (written to docs/images)
+SCREENSHOT_DIR=./docs/images docker compose --profile screenshots run --rm screenshots node readme-media.mjs
 docker compose --profile screenshots down
 ```
 
 ## License
 
-MIT
+[MIT](LICENSE)
