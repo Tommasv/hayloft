@@ -9,8 +9,8 @@ MinIO or LocalStack, with a web console that shows what your application stored 
 </picture>
 
 ```bash
-docker run -d --name hayloft -v hayloft-data:/app/data -p 127.0.0.1:9000:9000 -p 127.0.0.1:9001:9001 \
-    ghcr.io/tommasv/hayloft:0.1
+docker run -d --name hayloft -v hayloft-data:/app/data \
+    -p 127.0.0.1:9000:9000 -p 127.0.0.1:9001:9001 ghcr.io/tommasv/hayloft:0.1
 ```
 
 S3 API on `http://localhost:9000` (access key `hayloft`, secret key `hayloft-secret`, any region), console on
