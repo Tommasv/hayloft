@@ -4,7 +4,7 @@
 
 - README rewritten for new users: screenshots and an animation of the console in light and dark mode, a quick
   start checked on a fresh clone with the published image, a comparison with MinIO, SeaweedFS, Garage and
-  LocalStack, and the project status. Configuration and compatibility moved to `docs/`.
+  LocalStack, the project status and related tools. Configuration and compatibility moved to `docs/`.
 - `readme-media.mjs` creates the README images from demo data of a made-up shop.
 
 ## 0.1.0

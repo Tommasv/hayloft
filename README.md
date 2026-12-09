@@ -22,6 +22,7 @@ S3 API on `http://localhost:9000` (access key `hayloft`, secret key `hayloft-sec
 - [How it compares](#how-it-compares)
 - [Project status](#project-status)
 - [Development](#development)
+- [Related tools](#related-tools)
 - Reference: [configuration](docs/configuration.md), [compatibility](docs/compatibility.md),
   [changelog](CHANGELOG.md)
 
@@ -243,6 +244,19 @@ docker compose --profile screenshots down
 SCREENSHOT_DIR=./docs/images docker compose --profile screenshots run --rm screenshots node readme-media.mjs
 docker compose --profile screenshots down
 ```
+
+## Related tools
+
+Other open-source tools from the same author:
+
+- [Postroom](https://github.com/Tommasv/postroom): a local SMTP inbox that shows how each email will fare in Outlook,
+  Gmail and Apple Mail.
+- [Strata](https://github.com/Tommasv/strata): a local database studio with one-click database states and a
+  rule-based query advisor.
+- [Docket](https://github.com/Tommasv/docket): a background job queue that needs nothing but PostgreSQL, with a
+  dashboard and a SQL protocol.
+- [Source Cascade](https://github.com/Tommasv/source-cascade): queries several unreliable sources in order, falls
+  back on outages and keeps the provenance of every answer.
 
 ## License
 
